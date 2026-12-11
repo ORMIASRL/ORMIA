@@ -3312,7 +3312,7 @@ const FIELD_MAP = {
                ivaAmt:'iva_amt', dataPagamento:'data_pagamento', clEmail:'cl_email',
                offRagione:'off_ragione', offPiva:'off_piva', offIndirizzo:'off_indirizzo',
                offTel:'off_tel', offEmail:'off_email', offIban:'off_iban',
-               offBanca:'off_banca', offNoteDoc:'off_note_doc',
+               offBanca:'off_banca', offIban2:'off_iban2', offBanca2:'off_banca2', offNoteDoc:'off_note_doc',
                clRagione:'cl_ragione', clPiva:'cl_piva', clCf:'cl_cf',
                clIndirizzo:'cl_indirizzo', clSdi:'cl_sdi', clPec:'cl_pec',
                ficId:'fic_id', ficStato:'fic_stato' },
@@ -8740,7 +8740,7 @@ async function saveProdotto() {
     if (_postSaveProdottoPrevCallback !== null && savedProd) {
       const idx = _postSaveProdottoPrevCallback;
       _postSaveProdottoPrevCallback = null;
-      prevVociRic[idx] = { ...prevVociRic[idx], desc: savedProd.descrizione, prezzo: savedProd.prezzoVend||0, prodId: savedProd.id };
+      prevVociRic[idx] = { ...prevVociRic[idx], desc: savedProd.descrizione, listino: savedProd.prezzoVend||0, prodId: savedProd.id }; _ricaricoVoce(prevVociRic[idx]);
       renderVociPrev(); calcTotalePreventivo();
     }
   } catch(e) { alert('Errore: '+e.message); }
@@ -9447,7 +9447,10 @@ function _selectConvert(el, tipo) {
       <div id="prev-voci-mano-container" style="grid-column:span 2"></div>
       <button type="button" class="btn btn-secondary btn-sm" style="grid-column:span 2;width:fit-content" onclick="addVocePrev('mano')">+ Aggiungi riga manodopera</button>
 
-      <div class="form-section-title">Voci ricambi</div>
+      <div class="form-section-title" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">Voci ricambi
+        <span style="margin-left:auto;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:500;text-transform:none;letter-spacing:0;color:var(--text2)" title="Sovrapprezzo sul prezzo di listino di tutti i ricambi del preventivo">Ricarico ricambi
+          <input type="number" id="prev-ricarico-ric" min="0" max="500" step="1" placeholder="0" oninput="_applicaRicaricoPrev()" style="width:64px;padding:5px 8px;border:1px solid var(--border);border-radius:var(--radius);font-size:13px;font-family:'DM Mono',monospace;text-align:right"> %</span>
+      </div>
       <div id="prev-voci-ric-container" style="grid-column:span 2"></div>
       <button type="button" class="btn btn-secondary btn-sm" style="grid-column:span 2;width:fit-content" onclick="addVocePrev('ric')">+ Aggiungi riga ricambio</button>
 
@@ -9773,7 +9776,8 @@ function openModalPreventivo(editId) {
     document.getElementById('prev-stato').value = p.stato||'bozza';
     document.getElementById('prev-iva').value = p.iva ?? 22;
     document.getElementById('prev-note').value = p.note||'';
-    prevVociMano=[...(p.vociMano||[])]; prevVociRic=[...(p.vociRic||[])]; prevVociExtra=[...(p.vociExtra||[])];
+    prevVociMano=[...(p.vociMano||[])]; prevVociRic=(p.vociRic||[]).map(v=>({...v})); prevVociExtra=[...(p.vociExtra||[])];
+    { const _rc=prevVociRic.find(v=>v.ricarico)?.ricarico; document.getElementById('prev-ricarico-ric').value = _rc || ''; }
   } else {
     document.getElementById('modal-preventivo-title').textContent = 'Nuovo preventivo';
     document.getElementById('modal-preventivo-num').textContent = '— verrà assegnato al salvataggio —';
@@ -9783,6 +9787,7 @@ function openModalPreventivo(editId) {
     document.getElementById('prev-stato').value = 'bozza';
     document.getElementById('prev-iva').value = 22;
     prevVociMano=[]; prevVociRic=[]; prevVociExtra=[];
+    document.getElementById('prev-ricarico-ric').value = '';
     popolaPrevVeicoli();
   }
   renderVociPrev(); calcTotalePreventivo();
@@ -9934,7 +9939,7 @@ ${righeHtml(tutte)}
 </div></div>
 ${p.note?`<div style="margin-top:24px;padding:12px 16px;background:#FFFBEB;border-left:4px solid #D97706;border-radius:4px;font-size:13px;color:#666">${p.note}</div>`:''}
 ${_impostazioni.note_doc?`<div style="margin-top:32px;padding-top:16px;border-top:1px solid #E4E2DC;font-size:11px;color:#999">${_impostazioni.note_doc}</div>`:''}
-${off.iban?`<div style="font-size:11px;color:#999;margin-top:8px">Pagamento: ${off.iban}${off.banca?' — '+off.banca:''}</div>`:''}
+${off.iban?`<div style="font-size:11px;color:#999;margin-top:8px">Pagamento: ${off.iban}${off.banca?' — '+off.banca:''}${off.iban2?`<br>oppure: ${off.iban2}${off.banca2?' — '+off.banca2:''}`:''}</div>`:''}
 </body></html>`;
 }
 
@@ -10769,7 +10774,7 @@ td{padding:7px 10px;border-bottom:1px solid #E4E2DC}.c{text-align:center;width:6
 <table><thead><tr><th>Descrizione</th><th class="c">Q.tà</th><th class="r">Prezzo</th>${hasSc ? '<th class="c">Sconto</th>' : ''}<th class="r">Importo</th></tr></thead><tbody>${rows}</tbody></table>
 <div class="tf"><div class="tb"><div class="tr_"><span>Imponibile</span><span>${eu(imponibile)}</span></div><div class="tr_"><span>IVA ${iva}%</span><span>${eu(ivaAmt)}</span></div><div class="tr_ fin"><span>TOTALE</span><span>${eu(totale)}</span></div></div></div>
 ${iva === 0 && _clEstero(cl) ? `<div style="font-size:11px;font-weight:700;margin-bottom:10px">${e(_dicitura7ter(cl))}</div>` : ''}
-${pag ? `<div class="pb"><strong>Pagamento:</strong> ${e(pag)}${scad && scad !== oggi ? ' · scadenza prevista ' + fd(scad) : ''}${off.iban ? '<br><strong>IBAN:</strong> ' + e(off.iban) : ''}</div>` : ''}
+${pag ? `<div class="pb"><strong>Pagamento:</strong> ${e(pag)}${scad && scad !== oggi ? ' · scadenza prevista ' + fd(scad) : ''}${off.iban ? '<br><strong>IBAN:</strong> ' + e(off.iban) + (off.iban2 ? ' &nbsp;oppure&nbsp; ' + e(off.iban2) : '') : ''}</div>` : ''}
 <div class="ft">Documento provvisorio di riepilogo: la fattura elettronica verrà emessa e trasmessa tramite SDI. Importi soggetti a conferma.</div>
 </body></html>`;
   if (_soloHtml) return html;
@@ -12247,6 +12252,7 @@ function anteprimaFattura() {
     oggetto: v('fatt-oggetto').trim() || null, lavori: v('fatt-lavori').trim() || null,
     offRagione: off.ragione || null, offPiva: off.piva || null, offIndirizzo: off.indirizzo || null, offTel: off.tel || null,
     offEmail: off.email || null, offIban: off.iban || null, offBanca: off.banca || null, offNoteDoc: off.note_doc || null,
+    ...(off.iban2 ? { offIban2: off.iban2, offBanca2: off.banca2 || null } : {}),
     clRagione: cl?.ragione || null, clPiva: cl?.piva || null, clCf: cl?.cf || null, clIndirizzo: cl?.indirizzo || null, clSdi: cl?.sdi || null,
   };
   const wm = '<div style="position:fixed;top:40%;left:0;right:0;text-align:center;transform:rotate(-25deg);font-size:110px;font-weight:900;color:#C53030;opacity:.12;pointer-events:none;z-index:9">BOZZA</div>'
@@ -13531,12 +13537,12 @@ function renderVociPrev() {
           </div>
         </div>
         <input type="number" placeholder="1" min="0" step="0.5" value="${v.qta||1}"
-          oninput="prevVociRic[${i}].qta=parseFloat(this.value)||0;calcTotalePreventivo()"
+          oninput="prevVociRic[${i}].qta=parseFloat(this.value)||0;_aggRigaRicPrev(this,${i});calcTotalePreventivo()"
           style="padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius);font-size:13px;font-family:'DM Mono',monospace;text-align:center">
-        <input type="number" placeholder="0,00" min="0" step="0.01" value="${v.prezzo||''}"
-          oninput="prevVociRic[${i}].prezzo=parseFloat(this.value)||0;calcTotalePreventivo()"
+        <input type="number" placeholder="0,00" min="0" step="0.01" value="${(v.listino ?? v.prezzo)||''}" title="${v.ricarico ? 'Prezzo di listino: al cliente va a € '+(v.prezzo||0).toFixed(2)+' (+'+v.ricarico+'%)' : 'Prezzo'}"
+          oninput="prevVociRic[${i}].listino=parseFloat(this.value)||0;_ricaricoVoce(prevVociRic[${i}]);_aggRigaRicPrev(this,${i});calcTotalePreventivo()"
           style="padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius);font-size:13px;font-family:'DM Mono',monospace">
-        <span style="font-family:'DM Mono',monospace;font-size:12px;color:var(--text2);text-align:right">€ ${((v.qta||1)*(v.prezzo||0)*(1-(v.sconto||0)/100)).toFixed(2)}</span>
+        <span class="prev-ric-tot" style="font-family:'DM Mono',monospace;font-size:12px;color:var(--text2);text-align:right;line-height:1.2">€ ${((v.qta||1)*(v.prezzo||0)*(1-(v.sconto||0)/100)).toFixed(2)}${v.ricarico ? '<div style="font-size:10px;color:#047857">+'+v.ricarico+'%</div>' : ''}</span>
         <button type="button" class="del-btn" onclick="prevVociRic.splice(${i},1);renderVociPrev();calcTotalePreventivo()">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/></svg>
         </button>
@@ -13584,10 +13590,25 @@ function _suggerisciRicPrev(input, idx) {
 function _selezionaRicPrev(idx, prodId) {
   const p = prodotti.find(x => x.id === prodId);
   if (!p) return;
-  prevVociRic[idx] = { ...prevVociRic[idx], desc: p.descrizione, prezzo: p.prezzoVend||0, prodId: p.id };
+  prevVociRic[idx] = { ...prevVociRic[idx], desc: p.descrizione, listino: p.prezzoVend||0, prodId: p.id }; _ricaricoVoce(prevVociRic[idx]);
   renderVociPrev();
   calcTotalePreventivo();
   document.getElementById(`dd-ric-prev-${idx}`)?.style && (document.getElementById(`dd-ric-prev-${idx}`).style.display = 'none');
+}
+
+// Ricarico % sui ricambi del preventivo: "listino" = prezzo base, "prezzo" = prezzo al cliente (listino + ricarico)
+function _ricaricoPrev() { const r = parseFloat(document.getElementById('prev-ricarico-ric')?.value); return r > 0 ? r : 0; }
+function _ricaricoVoce(v) {
+  const r = _ricaricoPrev();
+  if (v.listino == null) v.listino = v.prezzo || 0;
+  v.prezzo = Math.round(v.listino * (1 + r / 100) * 100) / 100;
+  if (r) v.ricarico = r; else delete v.ricarico;
+  return v;
+}
+function _applicaRicaricoPrev() { prevVociRic.forEach(_ricaricoVoce); renderVociPrev(); calcTotalePreventivo(); }
+function _aggRigaRicPrev(el, i) {
+  const v = prevVociRic[i], c = el.closest('div[style*="grid-template-columns"]')?.querySelector('.prev-ric-tot'); if (!v || !c) return;
+  c.innerHTML = '€ ' + ((v.qta||1)*(v.prezzo||0)*(1-(v.sconto||0)/100)).toFixed(2) + (v.ricarico ? '<div style="font-size:10px;color:#047857">+'+v.ricarico+'%</div>' : '');
 }
 
 function addVocePrev(tipo) {
@@ -13763,6 +13784,7 @@ async function salvaFattura() {
     off_ragione:off.ragione||null, off_piva:off.piva||null, off_indirizzo:off.indirizzo||null,
     off_tel:    off.tel||null, off_email:off.email||null, off_iban:off.iban||null,
     off_banca:  off.banca||null, off_note_doc:off.note_doc||null,
+    ...(off.iban2 ? { off_iban2: off.iban2, off_banca2: off.banca2||null } : {}),
     cl_ragione: cl?.ragione||null, cl_piva:cl?.piva||null, cl_cf:cl?.cf||null,
     cl_indirizzo:cl?.indirizzo||null, cl_sdi:cl?.sdi||null, cl_pec:cl?.pec||null,
     oggetto:    (document.getElementById('fatt-oggetto')?.value || '').trim() || null,
@@ -13776,7 +13798,7 @@ async function salvaFattura() {
     const fatt = {...r, clienteId:r.cliente_id, origineId:r.origine_id, ivaAmt:r.iva_amt,
       dataPagamento:r.data_pagamento, clEmail:r.cl_email,
       offRagione:r.off_ragione, offPiva:r.off_piva, offIndirizzo:r.off_indirizzo,
-      offTel:r.off_tel, offEmail:r.off_email, offIban:r.off_iban, offBanca:r.off_banca, offNoteDoc:r.off_note_doc,
+      offTel:r.off_tel, offEmail:r.off_email, offIban:r.off_iban, offBanca:r.off_banca, offIban2:r.off_iban2, offBanca2:r.off_banca2, offNoteDoc:r.off_note_doc,
       clRagione:r.cl_ragione, clPiva:r.cl_piva, clCf:r.cl_cf, clIndirizzo:r.cl_indirizzo, clSdi:r.cl_sdi, clPec:r.cl_pec};
     fatture.unshift(fatt);
     const _comIds = [...new Set([...(_fattDraft.origine==='commessa' && _fattDraft.origineId ? [_fattDraft.origineId] : []), ...(_fattDraft.commesseIds||[])])];
@@ -13895,7 +13917,7 @@ ${(() => { const _vi = _veicoloInfoFatt(f); const _t = [_vi.testo, _vi.cm && _vi
 ${f.stato==='pagata'&&f.dataPagamento?`<div class="tr_" style="margin-top:8px;font-size:11px;color:#276749"><span>Pagata il</span><span>${new Date(f.dataPagamento).toLocaleDateString('it-IT')}</span></div>`:''}
 </div></div>
 ${(() => { const _c7 = clienti.find(x => x.id === (f.clienteId || f.cliente_id)); return (+f.iva === 0 && _clEstero(_c7)) ? `<div style="font-size:11px;font-weight:700;margin-bottom:10px">${_dicitura7ter(_c7)}</div>` : ''; })()}
-<div class="pb"><strong>Pagamento:</strong> ${_labelPag(f.pagamento)||'—'}${f.offIban?`<br><span class="ib">${f.offIban}</span>${f.offBanca?' — '+f.offBanca:''}`:''}
+<div class="pb"><strong>Pagamento:</strong> ${_labelPag(f.pagamento)||'—'}${f.offIban?`<br><span class="ib">${f.offIban}</span>${f.offBanca?' — '+f.offBanca:''}`:''}${f.offIban2?`<br>oppure <span class="ib">${f.offIban2}</span>${f.offBanca2?' — '+f.offBanca2:''}`:''}
 </div>
 ${f.note?`<div style="font-size:11px;color:#888;margin-bottom:12px"><strong>Note:</strong> ${f.note}</div>`:''}
 ${f.offNoteDoc?`<div class="ft">${f.offNoteDoc}</div>`:''}
@@ -13911,7 +13933,7 @@ function inviaEmailFattura(id) {
     `Gentile ${f.clRagione||'Cliente'},\n\n`+
     `In allegato la fattura n. ${f.numero} del ${f.data?new Date(f.data).toLocaleDateString('it-IT'):'—'} `+
     `per un importo di € ${(f.totale||0).toFixed(2)} (IVA inclusa).\n\n`+
-    `${f.pagamento?'Pagamento: '+_labelPag(f.pagamento)+'\n':''}${f.offIban?'IBAN: '+f.offIban+'\n':''}${f.scadenza?'Scadenza: '+new Date(f.scadenza).toLocaleDateString('it-IT')+'\n':''}`+
+    `${f.pagamento?'Pagamento: '+_labelPag(f.pagamento)+'\n':''}${f.offIban?'IBAN: '+f.offIban+'\n':''}${f.offIban2?'oppure IBAN: '+f.offIban2+'\n':''}${f.scadenza?'Scadenza: '+new Date(f.scadenza).toLocaleDateString('it-IT')+'\n':''}`+
     `\nCordiali saluti,\n${f.offRagione||'Officina'}${f.offTel?'\nTel: '+f.offTel:''}${f.offEmail?'\n'+f.offEmail:''}`
   );
   window.location.href=`mailto:${dest}?subject=${ogg}&body=${corp}`;
@@ -14582,6 +14604,7 @@ async function salvaDatiOfficina() {
     sdi:       document.getElementById('off-sdi').value.trim(),
     iban:      document.getElementById('off-iban').value.trim(),
     banca:     document.getElementById('off-banca').value.trim(),
+    ...((document.getElementById('off-iban2').value.trim() || _impostazioni.iban2 != null) ? { iban2: document.getElementById('off-iban2').value.trim(), banca2: document.getElementById('off-banca2').value.trim() } : {}),
     note_doc:  document.getElementById('off-note-doc').value.trim(),
     // I campi indicano il PROSSIMO numero: nel database si salva l'ultimo usato (quello che legge _nextNumero)
     num_preventivi: Math.max(0, (parseInt(document.getElementById('off-num-prev').value)||1) - 1),
@@ -14605,7 +14628,7 @@ function caricaDatiOfficina() {
   } set('off-piva',d.piva); set('off-cf',d.cf);
   set('off-indirizzo',d.indirizzo); set('off-tel',d.tel); set('off-email',d.email);
   set('off-pec',d.pec); set('off-sdi',d.sdi); set('off-iban',d.iban);
-  set('off-banca',d.banca); set('off-note-doc',d.note_doc);
+  set('off-banca',d.banca); set('off-iban2',d.iban2); set('off-banca2',d.banca2); set('off-note-doc',d.note_doc);
   set('off-num-prev',(d.num_preventivi||0)+1); set('off-num-ddt',(d.num_ddt||0)+1); set('off-num-fatt',(d.num_fatture||0)+1);
 }
 
@@ -14659,7 +14682,7 @@ async function loadDocumenti() {
     supa.from('vendite').select('*').order('created_at', {ascending:false}),
   ]);
   preventivi = (prev.data||[]).map(p=>({...p, clienteId:p.cliente_id, veicoloId:p.veicolo_id, vociMano:p.voci_mano||[], vociRic:p.voci_ric||[], vociExtra:p.voci_extra||[], ivaAmt:p.iva_amt, commessaCreata:p.commessa_creata, createdAt:p.created_at}));
-  fatture    = (fatt.data||[]).map(f=>({...f, clienteId:f.cliente_id, origineId:f.origine_id, ivaAmt:f.iva_amt, dataPagamento:f.data_pagamento, clEmail:f.cl_email, offRagione:f.off_ragione, offPiva:f.off_piva, offIndirizzo:f.off_indirizzo, offTel:f.off_tel, offEmail:f.off_email, offIban:f.off_iban, offBanca:f.off_banca, offNoteDoc:f.off_note_doc, clRagione:f.cl_ragione, clPiva:f.cl_piva, clCf:f.cl_cf, clIndirizzo:f.cl_indirizzo, clSdi:f.cl_sdi, clPec:f.cl_pec}));
+  fatture    = (fatt.data||[]).map(f=>({...f, clienteId:f.cliente_id, origineId:f.origine_id, ivaAmt:f.iva_amt, dataPagamento:f.data_pagamento, clEmail:f.cl_email, offRagione:f.off_ragione, offPiva:f.off_piva, offIndirizzo:f.off_indirizzo, offTel:f.off_tel, offEmail:f.off_email, offIban:f.off_iban, offIban2:f.off_iban2, offBanca2:f.off_banca2, offBanca:f.off_banca, offNoteDoc:f.off_note_doc, clRagione:f.cl_ragione, clPiva:f.cl_piva, clCf:f.cl_cf, clIndirizzo:f.cl_indirizzo, clSdi:f.cl_sdi, clPec:f.cl_pec}));
   ddts       = (ddt.data||[]).map(d=>({...d, clienteId:d.cliente_id}));
   vendite    = (vend.data||[]).map(v=>({...v, clienteId:v.cliente_id, totNetto:v.tot_netto, ivaAmt:v.iva_amt}));
 }
@@ -15076,6 +15099,8 @@ initDocumenti();
         <div class="form-group"><label>SDI (7 caratteri)</label><input type="text" id="off-sdi" placeholder="XXXXXXX" maxlength="7"></div>
         <div class="form-group"><label>IBAN</label><input type="text" id="off-iban" placeholder="IT60 X054..."></div>
         <div class="form-group"><label>Banca</label><input type="text" id="off-banca" placeholder="Banca XY"></div>
+        <div class="form-group"><label>IBAN 2 <span style="font-weight:400;color:var(--text3)">(facoltativo)</span></label><input type="text" id="off-iban2" placeholder="Secondo conto, compare sui documenti"></div>
+        <div class="form-group"><label>Banca 2</label><input type="text" id="off-banca2" placeholder="Banca XY"></div>
         <div class="form-group" style="grid-column:span 2"><label>Note piè di pagina</label><input type="text" id="off-note-doc" placeholder="Pagamento entro 30 giorni..."></div>
         <div class="form-group span-2" style="background:var(--surface2);border-radius:var(--radius);padding:12px;border:1px solid var(--border)">
           <label style="display:flex;align-items:center;gap:6px">
