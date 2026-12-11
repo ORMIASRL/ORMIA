@@ -546,6 +546,9 @@ html, body { height: 100%; background: var(--bg); font-family: 'DM Sans', sans-s
           Foto o video lavorazione
           <input type="file" accept="image/*,video/*" multiple style="display:none" onchange="caricaFotoFine(this)">
         </label>
+        <label style="display:flex;align-items:center;justify-content:center;gap:8px;padding:12px;margin-top:6px;border-radius:var(--radius-lg);cursor:pointer;font-size:14px;font-weight:600;background:var(--accent);color:white">📷 Scatta foto lavorazione
+          <input type="file" accept="image/*" capture="environment" style="display:none" onchange="caricaFotoFine(this)">
+        </label>
       </div>
 
       <!-- ALLEGATI (diagnosi PDF, foto, altri file) -->
@@ -1546,6 +1549,8 @@ function _caricoRicM(cmRaw) {
 })();
 function _renderFotoPraticheM() {
   document.getElementById('det-foto-pratiche')?.remove();
+  if (!comSelected || comSelected.id !== window.__pratCom) { window.__pratAperta = null; document.getElementById('sheet-pratica')?.remove(); }
+  window.__pratCom = comSelected && comSelected.id;
   if (!comSelected) return;
   const cm = getCommesse().find(c => c.id === comSelected.id) || comSelected, pr = cm.pratiche || [];
   const grid = document.getElementById('det-foto-fine-grid'), sub = grid && grid.parentElement; if (!sub) return;
@@ -1555,14 +1560,54 @@ function _renderFotoPraticheM() {
   sub.style.display = (gar || cm.gar_pagamento_ford === true) ? '' : 'none';
   if (t) t.textContent = gar ? '🎬 Lavorazione garanzia' : '🎬 Lavorazione';
   const box = document.createElement('div'); box.id = 'det-foto-pratiche';
-  box.innerHTML = pr.map(p => { const ff = p.foto || [], lbl = p.tipo === 'fsa' ? 'FSA ' + (p.codice || '') : 'Manutenzione';
-    return '<div style="margin-top:14px"><div class="det-section-title" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><span>🎬 Lavorazione ' + _escPP(lbl) + '</span><span style="font-size:12px;color:' + (ff.length < 2 ? '#B45309' : 'var(--text3)') + ';font-weight:400">' + ff.length + ' media (min 2)</span></div>'
-      + '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:8px">' + ff.map((u, i) => { const vid = /\.(mp4|mov|avi|webm|mkv|m4v)(\?|$)/i.test(u);
-        return '<div style="position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:#eee">' + (vid ? '<video src="' + _escPP(u) + '" style="width:100%;height:72px;object-fit:cover;display:block" onclick="apriLightbox(\'' + _escPP(u) + '\',true)"></video>' : '<img src="' + _escPP(u) + '" style="width:100%;height:72px;object-fit:cover;display:block" onclick="apriLightbox(\'' + _escPP(u) + '\')">')
-          + '<button onclick="_eliminaFotoPratica(\'' + p.id + '\',' + i + ')" style="position:absolute;top:4px;right:4px;background:rgba(0,0,0,.6);border:none;color:white;border-radius:50%;width:24px;height:24px;cursor:pointer;font-size:14px;padding:0">&#x2715;</button></div>'; }).join('') + '</div>'
-      + '<label style="display:flex;align-items:center;justify-content:center;gap:8px;padding:12px;border:2px dashed var(--border2);border-radius:var(--radius-lg);cursor:pointer;font-size:14px;font-weight:600;color:var(--accent)">📷 Foto o video ' + _escPP(lbl) + '<input type="file" accept="image/*,video/*" multiple style="display:none" onchange="_caricaFotoPratica(\'' + p.id + '\',this)"></label></div>'; }).join('');
+  const ok = pr.filter(p => p.stato === 'respinta' || (p.foto || []).length >= 2).length;
+  box.innerHTML = '<div style="margin-top:14px"><div class="det-section-title" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><span>🎬 Foto per pratica</span>'
+    + '<span style="font-size:12px;font-weight:700;color:' + (ok < pr.length ? '#B45309' : '#047857') + '">' + ok + '/' + pr.length + ' complete</span></div>'
+    + '<div style="font-size:12px;color:var(--text3);margin-bottom:8px">Tocca una pratica per scattare le sue foto. Targa, telaio e km si fanno una volta sola (sopra) e valgono per tutte.</div>'
+    + pr.map((p, i) => { const n = (p.foto || []).length, rs = p.stato === 'respinta';
+      const ic = rs ? '❌' : n >= 2 ? '✅' : n ? '🟡' : '⬜';
+      return '<button type="button" onclick="_apriPraticaM(' + i + ')" style="display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:12px;margin-bottom:6px;border-radius:12px;border:1.5px solid ' + (n >= 2 || rs ? 'var(--border)' : '#FDE68A') + ';background:var(--surface);color:var(--text);font-family:inherit;cursor:pointer">'
+        + '<span style="font-size:20px">' + ic + '</span><span style="flex:1;min-width:0"><b style="font-size:15px">' + _escPP(_lblPratM(p)) + '</b>'
+        + (p.descr ? '<span style="display:block;font-size:12px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + _escPP(p.descr) + '</span>' : '')
+        + '</span><span style="font-size:12px;color:' + (n >= 2 ? 'var(--text3)' : '#B45309') + ';white-space:nowrap">' + n + ' foto ›</span></button>'; }).join('')
+    + '</div>';
   sub.parentNode.insertBefore(box, sub.nextSibling);
+  if (window.__pratAperta != null) _apriPraticaM(window.__pratAperta);
 }
+function _lblPratM(p) { return p.tipo === 'fsa' ? 'FSA ' + (p.codice || '') : 'Manutenzione'; }
+// Scheda a schermo intero di una pratica: scatta / allega le sue foto, poi passa alla successiva
+function _apriPraticaM(i) {
+  const cm = comSelected && (getCommesse().find(c => c.id === comSelected.id) || comSelected), pr = (cm && cm.pratiche) || [];
+  const p = pr[i]; if (!p) { _chiudiPraticaM(); return; }
+  window.__pratAperta = i;
+  const ff = p.foto || [], n = ff.length, chiave = p.id + '|' + ff.join(',') + '|' + pr.length;
+  const vecchio = document.getElementById('sheet-pratica');
+  if (vecchio && vecchio.dataset.k === chiave) return; // niente da aggiornare: non toccare la scheda (fotocamera magari aperta)
+  vecchio?.remove();
+  const big = 'display:flex;align-items:center;justify-content:center;gap:8px;padding:16px;border-radius:14px;font-size:16px;font-weight:700;cursor:pointer;flex:1';
+  const nav = 'padding:12px 14px;border-radius:12px;border:1.5px solid #ddd;background:#fff;color:#111;font-size:14px;font-weight:600;font-family:inherit;cursor:pointer';
+  const ov = document.createElement('div'); ov.id = 'sheet-pratica';
+  ov.dataset.k = chiave;
+  ov.style.cssText = 'position:fixed;inset:0;background:#fff;color:#111;z-index:9000;overflow:auto;padding:16px 16px 24px;font-family:inherit';
+  ov.innerHTML = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><span style="font-size:12px;color:#666;flex:1">' + _escPP(cm.numero || '') + ' · pratica ' + (i + 1) + ' di ' + pr.length + '</span>'
+    + '<button type="button" onclick="_chiudiPraticaM()" style="' + nav + '">✕ Chiudi</button></div>'
+    + '<div style="font-size:22px;font-weight:800">' + _escPP(_lblPratM(p)) + '</div>'
+    + (p.descr ? '<div style="font-size:14px;color:#444;margin-top:2px">' + _escPP(p.descr) + '</div>' : '')
+    + '<div style="font-size:13px;margin:10px 0;color:' + (n >= 2 ? '#047857' : '#B45309') + ';font-weight:600">' + (n >= 2 ? '✅ ' + n + ' foto/video' : n + ' foto/video — ne servono almeno 2') + '</div>'
+    + '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px">' + ff.map((u, k) => { const vid = /\.(mp4|mov|avi|webm|mkv|m4v|3gp)(\?|$)/i.test(u);
+      return '<div style="position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:#eee">' + (vid ? '<video src="' + _escPP(u) + '" style="width:100%;height:100%;object-fit:cover" onclick="apriLightbox(\'' + _escPP(u) + '\',true)"></video>' : '<img src="' + _escPP(u) + '" style="width:100%;height:100%;object-fit:cover" onclick="apriLightbox(\'' + _escPP(u) + '\')">')
+        + '<button type="button" onclick="_eliminaFotoPratica(\'' + p.id + '\',' + k + ')" style="position:absolute;top:4px;right:4px;background:rgba(0,0,0,.6);border:none;color:white;border-radius:50%;width:28px;height:28px;cursor:pointer;font-size:14px;padding:0">&#x2715;</button></div>'; }).join('') + '</div>'
+    + '<div style="display:flex;gap:8px;margin-bottom:8px">'
+    + '<label style="' + big + ';background:#1B4FD8;color:#fff">📷 Scatta foto<input type="file" accept="image/*" capture="environment" style="display:none" onchange="_caricaFotoPratica(\'' + p.id + '\',this)"></label>'
+    + '<label style="' + big + ';background:#EEF2FF;color:#1B4FD8;flex:.6">🎥 Video<input type="file" accept="video/*" capture="environment" style="display:none" onchange="_caricaFotoPratica(\'' + p.id + '\',this)"></label></div>'
+    + '<label style="' + big + ';border:2px dashed #ccc;color:#555;margin-bottom:16px">🖼 Allega dalla galleria<input type="file" accept="image/*,video/*" multiple style="display:none" onchange="_caricaFotoPratica(\'' + p.id + '\',this)"></label>'
+    + '<div style="display:flex;gap:8px">'
+    + (i > 0 ? '<button type="button" onclick="_apriPraticaM(' + (i - 1) + ')" style="' + nav + ';flex:1">← ' + _escPP(_lblPratM(pr[i - 1])) + '</button>' : '<span style="flex:1"></span>')
+    + (i < pr.length - 1 ? '<button type="button" onclick="_apriPraticaM(' + (i + 1) + ')" style="' + nav + ';flex:1;background:#1B4FD8;color:#fff;border-color:#1B4FD8">' + _escPP(_lblPratM(pr[i + 1])) + ' →</button>' : '<button type="button" onclick="_chiudiPraticaM()" style="' + nav + ';flex:1;background:#047857;color:#fff;border-color:#047857">Fatto ✓</button>')
+    + '</div>';
+  document.body.appendChild(ov);
+}
+function _chiudiPraticaM() { window.__pratAperta = null; document.getElementById('sheet-pratica')?.remove(); }
 async function _caricaFotoPratica(pid, input) {
   if (!input.files.length || !comSelected) return;
   const files = Array.from(input.files), urls = [];
