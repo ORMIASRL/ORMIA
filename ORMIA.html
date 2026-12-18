@@ -11086,14 +11086,17 @@ async function inserisciPrevInCommessa() {
 }
 
 // ── Controllo commessa (magazzino / amministrazione) prima della fatturazione ──
-const _daControllare = cm => !!cm && cm.stato === 'chiusa' && !cm.controllataAt && !cm.fatturaId && !_isPraticaGar(cm);
+// Commessa divisa con garanzia: la parte cliente si controlla e si fattura senza aspettare la pratica di garanzia
+const _ctrlCli = cm => !!cm && _isPraticaGar(cm) && _haQuote(cm) && _quotePend(cm).includes('cliente');
+const _daControllare = cm => !!cm && cm.stato === 'chiusa' && !cm.controllataAt && !cm.fatturaId && (!_isPraticaGar(cm) || _ctrlCli(cm));
 async function _chiSonoCtrl() {
   try { const { data } = await supa.auth.getUser(); const em = data?.user?.email || ''; return em ? em.split('@')[0] : (_ruolo || 'utente'); }
   catch (_) { return _ruolo || 'utente'; }
 }
 function _renderControllo(cm) {
   const box = document.getElementById('dc-controllo'); if (!box) return;
-  if (!cm || !['chiusa', 'fatturata'].includes(cm.stato) || _isPraticaGar(cm)) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  const _soloCli = !!cm && _isPraticaGar(cm) && _haQuote(cm) && (_ctrlCli(cm) || !!cm.controllataAt);
+  if (!cm || !['chiusa', 'fatturata'].includes(cm.stato) || (_isPraticaGar(cm) && !_soloCli)) { box.style.display = 'none'; box.innerHTML = ''; return; }
   box.style.display = '';
   if (cm.controllataAt) {
     const d = new Date(cm.controllataAt);
@@ -11102,6 +11105,18 @@ function _renderControllo(cm) {
     return;
   }
   if (cm.stato !== 'chiusa') { box.style.display = 'none'; box.innerHTML = ''; return; }
+  if (_soloCli) {
+    const rr = _righeCommessa(cm, 'cliente');
+    const rg = (k, v) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-size:12px"><span style="color:#92400E">${k}</span><span style="font-weight:600;text-align:right;white-space:nowrap">${v}</span></div>`;
+    box.innerHTML = `<div style="border:2px solid #F6AD55;background:#FFFBEB;border-radius:var(--radius);padding:12px 14px">
+      <div style="font-weight:800;color:#92400E;margin-bottom:2px">🔍 Parte cliente da controllare</div>
+      <div style="font-size:11px;color:#92400E;margin-bottom:6px">La garanzia segue la sua pratica: qui si controlla solo quello che paga il cliente.</div>
+      ${rr.slice(0, 12).map(r => rg(_escF(String(r.desc || '').slice(0, 40)) + ((r.qta || 1) != 1 ? ' ×' + (r.qta || 1) : ''), _eurF((r.qta || 1) * (r.prezzo || 0)))).join('')}${rr.length > 12 ? rg('… altre ' + (rr.length - 12) + ' righe', '') : ''}
+      ${rg('<b>Totale parte cliente</b>', '<b>' + _eurF(_impQ(cm, 'cliente')) + ' + IVA</b>')}
+      <button class="btn btn-primary" style="width:100%;justify-content:center;margin-top:10px" onclick="segnaControllata('${cm.id}')">✅ Parte cliente controllata — pronta da fatturare</button>
+    </div>`;
+    return;
+  }
   const imp = v => (v.qta || 1) * (v.prezzo || 0) * (1 - (v.sconto || 0) / 100);
   const oreTim = typeof _oreTimbrate === 'function' ? _oreTimbrate(cm.id) : 0;
   const oreMan = (cm.vociMano || []).reduce((s, v) => s + (+v.qta || 0), 0);
